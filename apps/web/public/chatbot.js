@@ -83,15 +83,18 @@ export function nextReply(state, rawInput) {
   };
 }
 
+const HOUR_MS = 3_600_000;
+const DAY_MS = 24 * HOUR_MS;
+
 export function closingMessage(now) {
-  const day = now.getDay();
-  const hour = now.getHours();
+  const istMs = now.getTime() + 3 * HOUR_MS;
+  const day = ((Math.floor(istMs / DAY_MS) % 7) + 11) % 7;
+  const hour = Math.floor((((istMs % DAY_MS) + DAY_MS) % DAY_MS) / HOUR_MS);
   const weekday = day >= 1 && day <= 5;
   if (weekday && hour >= 9 && hour < 18) {
     return 'Teşekkürler! Talebiniz ekibimize ulaştı; mesai saatlerimiz içindeyiz, kısa sürede size dönüyoruz.';
   }
-  const next = new Date(now);
-  if (!(weekday && hour < 9)) next.setDate(next.getDate() + 1);
-  while (next.getDay() === 0 || next.getDay() === 6) next.setDate(next.getDate() + 1);
-  return `Teşekkürler! Talebiniz ekibimize ulaştı. Şu an mesai dışındayız; ekibimiz ${DAY_NAMES[next.getDay()]} 09:00'dan itibaren size dönecek.`;
+  let nextDay = weekday && hour < 9 ? day : (day + 1) % 7;
+  while (nextDay === 0 || nextDay === 6) nextDay = (nextDay + 1) % 7;
+  return `Teşekkürler! Talebiniz ekibimize ulaştı. Şu an mesai dışındayız; ekibimiz ${DAY_NAMES[nextDay]} 09:00'dan itibaren size dönecek.`;
 }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { sortLeads } from '../apps/web/public/admin-sort.js';
-import { nextReply, startConversation } from '../apps/web/public/chatbot.js';
+import { closingMessage, nextReply, startConversation } from '../apps/web/public/chatbot.js';
 
 function converse(inputs: string[]) {
   let { state } = startConversation();
@@ -39,4 +39,14 @@ test('yönetici listesinde yanıt süresi yakın olan acil talep üstte', () => 
     { id: 'b', urgent: true, created_at: '2026-10-27T07:00:00.000Z' },
   ];
   assert.deepEqual(sortLeads(leads).map((l: { id: string }) => l.id), ['b', 'a']);
+});
+
+test('closingMessage ziyaretçi saat diliminden bağımsız İstanbul mesaisini kullanır', () => {
+  const germanyEvening = closingMessage(new Date('2026-10-26T16:00:00.000Z'));
+  assert.ok(germanyEvening.includes('mesai dışındayız') && germanyEvening.includes('Salı'));
+  const fridayClose = closingMessage(new Date('2026-10-30T15:00:00.000Z'));
+  assert.ok(fridayClose.includes('mesai dışındayız') && fridayClose.includes('Pazartesi'));
+  const earlyMorning = closingMessage(new Date('2026-10-27T05:30:00.000Z'));
+  assert.ok(earlyMorning.includes('mesai dışındayız') && earlyMorning.includes('Salı'));
+  assert.equal(closingMessage(new Date('2026-10-26T07:00:00.000Z')).includes('mesai dışı'), false);
 });

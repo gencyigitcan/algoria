@@ -1,6 +1,7 @@
 const OPEN_HOUR = 9;
 const CLOSE_HOUR = 18;
 const MINUTE_MS = 60_000;
+const ISTANBUL_OFFSET_MS = 3 * 60 * MINUTE_MS;
 
 export const URGENT_RESPONSE_MINUTES = 2 * 60;
 export const NORMAL_RESPONSE_MINUTES = 2 * (CLOSE_HOUR - OPEN_HOUR) * 60;
@@ -26,17 +27,17 @@ function moveIntoBusinessHours(date: Date): Date {
 }
 
 export function addBusinessMinutes(start: Date, minutes: number): Date {
-  let cursor = new Date(start);
-  let remaining = minutes;
+  let cursor = new Date(start.getTime() + ISTANBUL_OFFSET_MS);
+  let remaining = Math.max(0, minutes) * MINUTE_MS;
   while (remaining > 0) {
     cursor = moveIntoBusinessHours(cursor);
     const close = new Date(cursor);
     close.setUTCHours(CLOSE_HOUR, 0, 0, 0);
-    const used = Math.min(remaining, (close.getTime() - cursor.getTime()) / MINUTE_MS);
-    cursor = new Date(cursor.getTime() + used * MINUTE_MS);
+    const used = Math.min(remaining, close.getTime() - cursor.getTime());
+    cursor = new Date(cursor.getTime() + used);
     remaining -= used;
   }
-  return cursor;
+  return new Date(cursor.getTime() - ISTANBUL_OFFSET_MS);
 }
 
 export function responseDeadline(createdAt: Date, urgent: boolean): Date {
