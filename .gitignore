@@ -1,0 +1,33 @@
+# macOS
+.DS_Store
+
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+
+# Dependencies & Build outputs
+node_modules/
+dist/
+build/
+.next/
+out/
+coverage/
+__pycache__/
+*.pyc
+.venv/
+venv/
+bin/
+obj/
+
+# Logs & Temp
+*.log
+tmp/
+temp/
+
+# Yerel iskele ve üretilmiş teslim paketi
+case/nextreach-iletisim-baslangic/
+case/nextreach-iletisim/teslim/
+
+# Ödev başlangıç deposunun parçası olan örnek log
+!case/nextreach-iletisim/logs/ornek.log
