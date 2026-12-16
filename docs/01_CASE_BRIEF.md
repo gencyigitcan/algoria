@@ -1,6 +1,6 @@
 # 01 — Case Brief & Requirements (FDE Yazılım Ödevi: Pelikan'daki Sohbet Botu)
 
-**Durum:** `ODEV.md` İncelendi — `nextreach-iletisim-baslangic` Keşfine Hazır  
+**Durum:** Tamamlandı — vaka çözüldü, teslim paketi kuruldu (bkz. `05_VERIFICATION_AND_CLOSURE.md`)  
 **Sorumlu Rol:** `product-case-analyst`  
 **Kaynak:** `case/ODEV.md`
 

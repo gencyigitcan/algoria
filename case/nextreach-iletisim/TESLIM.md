@@ -15,7 +15,7 @@
 <!-- En çok 400 sözcük. Her arıza için: belirti, hipotez, kanıt, düzeltme, regresyon testi. -->
 
 - **Çift kayıt:** `pushLead` her denemede `randomUUID()` anahtarı yolluyordu; zaman aşımında kayıt Hasat'ta oluşup yerelde başarısız sayılıyor, yeniden gönderiliyordu. Anahtar artık `lead.id`. Test: ağ kopması.
-- **Eksik kayıt:** log'da saat başı `SQLITE_BUSY` (yedek betiği); 10:00 ERP aktarımı da aynı anahtarın 60 istek/dk sınırını tüketiyor, 429 deneme hakkı yakıyordu. `busy_timeout` + WAL; 429'da `Retry-After` beklenir, deneme sayılmaz; kalıcı 4xx `failed`. Test: 429/422, DB ayarı.
+- **Eksik kayıt:** `pushLead` yalnız `>= 500`'ü hata sayıyordu; 429/4xx gövdesinde `id` yok, `crmId = null` ile başarı sanılıp talep `sent` oluyor ve bir daha denenmiyordu (log: `status=429 crm_id=-`). 10:00 ERP aktarımı aynı anahtarın 60 istek/dk sınırını tüketiyor; saat başı `SQLITE_BUSY` de tick atlatıyordu. 429'da `Retry-After` beklenir, kalıcı 4xx `failed`; `busy_timeout` + WAL. Test: 429/422, DB ayarı.
 - **Aynı kişi iki talep:** e-posta ham karşılaştırılıyordu; `trim` + `toLowerCase`. Test: büyük harf/boşluk.
 - **Acil işaretleri:** mesai UTC ile hesaplanıyordu (Cuma 18:30 → «20:30»); UTC+3. Test: Cuma 18:30, 08:30, 17:00, 18:00.
 - **Almanya'daki bayi:** `closingMessage` tarayıcı saatini kullanıyordu; İstanbul mesaisi. Test: farklı saat dilimi.

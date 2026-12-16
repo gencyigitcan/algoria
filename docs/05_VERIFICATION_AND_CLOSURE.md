@@ -1,24 +1,26 @@
 # 05 — Doğrulama, Regresyon Kanıtları ve Case Kapanış Raporu
 
-**Durum:** Kapanış Aşamasında Doldurulacak  
+**Durum:** Tamamlandı  
 **Sorumlu Roller:** `qa-verification-engineer`, `security-reliability-reviewer`
 
-## 1. Kök Neden Tekrar Üretim Testi (Reproduction Test: Red → Green)
-- **Çözüm Öncesi Davranış:** 
-- **Çözüm Sonrası Davranış:** 
+## 1. Kök Neden Tekrar Üretim Testi (Red → Green)
+- **Çözüm Öncesi:** `pushLead` 429/4xx cevabını başarı sayıp talebi `sent` yapıyor, her denemede yeni `Idempotency-Key` gönderiyor, mesai UTC ile hesaplanıyor, telefon log'a yazılıyordu (RCA-1…8).
+- **Çözüm Sonrası:** Aşağıdaki testler ve çalışan uygulamada elle deneme (kayıt, büyük harfli e-posta ile birleşme, rızasız talep, `retry` 400/404, `reconcile` 200, log'da telefon yok).
 
-## 2. Regresyon, Build ve Sınır Durumu (Edge-Case) Kontrolleri
+## 2. Regresyon, Build ve Sınır Durumu Kontrolleri
 | Kontrol Türü | Çalıştırılan Komut / Senaryo | Sonuç | Notlar |
 | :--- | :--- | :--- | :--- |
-| Build & Type Check | — | Bekliyor | |
-| Birim / Entegrasyon Testleri | — | Bekliyor | |
-| Sınır Durumları & AI Fallback | — | Bekliyor | |
+| Build & Type Check | Çalışma zamanı bağımlılığı ve derleme adımı yok (Node 24 doğrudan `.ts` çalıştırır) | Uygulanamaz | `package.json` değişmedi |
+| Birim / Entegrasyon | `node --test "tests/**/*.test.ts"` | 20/20 geçti | RCA-1…8, T1, T2, T3 kapsanıyor |
+| Sınır Durumları | Cuma 18:30, 08:30, 17:00, 18:00 sınırı; 429 `Retry-After`; 422 kalıcı hata; çift webhook; eşzamanlı çift `retry`; sayfalı `reconcile` | Geçti | `tests/*.test.ts` |
+| Elle uçtan uca | `scripts/start.ts` ile API + sahte CRM; kayıt, retry, reconcile | Geçti | Geçici DB kullanıldı |
+| Teslim paketi | `scripts/teslim.ts` | Kuruldu | Alıntılı boyut 53.886 / 54.000 |
 
 ## 3. Bağımsız Güvenlik ve Mimari İnceleme (Gate 5 Review)
-- [ ] Yalnızca onaylı kapsamdaki dosyalara müdahale edildi (Minimal Blast Radius).
-- [ ] Mevcut API, veri ve tip sözleşmeleri korundu.
-- [ ] Hassas veri, secret veya debug kalıntısı bulunmuyor.
-- [ ] Tüm kabul kriterleri test kanıtıyla eşleşti.
+- [x] Yalnızca onaylı kapsamdaki dosyalara müdahale edildi.
+- [x] Mevcut API, veri ve tip sözleşmeleri korundu (dışa aktarılan adlar değişmedi; yalnız imzalar genişletildi, `package.json` değişmedi).
+- [x] Hassas veri, secret veya debug kalıntısı yok (log'da telefon yok, test anahtarları sahte).
+- [x] Kabul ölçütleri test kanıtıyla eşleşti. T5 bilinçli olarak yapılmadı (ADR-06).
 
-## 4. Yönetici Kapanış Özeti (Executive Summary)
-> *Case'in kök nedeni, uygulanan mimari çözüm ve doğrulama sonuçlarının özeti.*
+## 4. Yönetici Kapanış Özeti
+> Talepler 429 cevabında sahte `sent` olduğu, her denemede yeni `Idempotency-Key` gittiği, mesai UTC ile hesaplandığı ve e-posta normalleştirilmediği için kayboluyor veya çiftleniyordu. Sabit anahtar, `Retry-After` uyumu, İstanbul mesaisi, e-posta normalleştirme, log koruması ve SQLite dayanıklılığı ile düzeltildi. T1 (durum, yeniden deneme, mutabakat), T2 ve T3 eklendi. T4 KVKK nedeniyle reddedildi; T5, T6, T7 yapılmadı. Süre bölümü tahminidir.

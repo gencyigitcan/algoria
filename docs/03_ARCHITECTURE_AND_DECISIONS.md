@@ -1,6 +1,6 @@
 # 03 — Mimari Tasarım ve Karar Kayıtları (Architecture & ADRs)
 
-**Durum:** Tasarlandı — Uygulama Onayı Bekleniyor  
+**Durum:** Uygulandı (T5 ve ekrandaki mutabakat düğmesi paket boyutu sınırı nedeniyle çıkarıldı; bkz. ADR-06)  
 **Sorumlu Rol:** `software-architect`
 
 ---
@@ -12,7 +12,7 @@
 | **T1 · CRM durumu, Retry ve Reconcile** | **YAPILACAK (Zorunlu)** | Kayıp talepleri görünür kılar, geçmiş `429` kaynaklı sahte `sent` kayıtlarını Hasat ile mutabakat (`reconcile`) kurarak kurtarır ve tekil yeniden göndermeyi açar. |
 | **T2 · Acil ve mesai dışı talepler üstte** | **YAPILACAK** | Satış ekibinin sabah önceliklendirmesine doğrudan yüksek değer katar; `docs/sozlesme.md:64` öne çıkarma kuralıyla tam uyumludur (~15 satır, sıfır yan etki). |
 | **T3 · Anlık aktarım** | **YAPILACAK (Outbox + Asenkron Tetikleme ile)** | Talep SQLite'a kaydedildikten hemen sonra (`201` cevabını bloklamadan) arka plan senkronu tetiklenecek; hız sınırı/kesinti anında ise yerel kuyruk (`pending`) veri kaybını önleyecek. |
-| **T5 · Yönetici listesinde arama ve filtre** | **YAPILACAK** | Kampanya yoğunluğunda firma/e-posta araması ile acil ve tarih filtrelemesini istemci tarafında sözleşmeyi değiştirmeden temiz biçimde sağlar. |
+| **T5 · Yönetici listesinde arama ve filtre** | **YAPILMADI (paket sınırı)** | Orta öncelikli ve zorunlu değil. Önce yapıldı, sonra `teslim.zip` alıntılı boyut sınırını (54.000) aşınca geri alındı; veri kaybı ve çift kayıt işleri önceliklidir. Süre kalsa ilk yapılacak iştir. |
 | **T4 · Herkese açık şifresiz telefonlu CSV** | **REDDEDİLDİ (KVKK & Güvenlik)** | Kişisel verileri (telefon, e-posta, ad) ve açık rıza vermemiş (`consent=false`) kayıtları dış ajansa şifresiz açmak KVKK'ya ve onaylı iş kurallarına (`docs/is-kurallari.md`) doğrudan aykırıdır. |
 | **T6 · Fiyat sorusunda temsilci adı/telefonu** | **YAPILMAYACAK (Belirsiz İş Kuralı)** | Ürün/bölge bazlı temsilci atama matrisi ve nöbet bilgisi tanımlı değildir; sabit isim/telefon vermek yanlış yönlendirme ve KVKK riski doğurur. |
 | **T7 · Koyu tema** | **YAPILMAYACAK (Düşük Öncelik)** | Veri kaybı ve CRM senkron güvenilirliği yanında aciliyeti yoktur; diff bütçesini ve odak süresini korumak için kapsam dışı bırakılmıştır. |
@@ -40,3 +40,8 @@
 
 ### ADR-05: KVKK Log Koruması (Defense-in-Depth)
 - **Karar:** `intake.ts` içindeki `lead.received` log'undan telefon ve ham PII çıkarılacak; ek güvenlik katmanı olarak `shared/log.ts` herhangi bir log çağrısında `phone` anahtarı geçilirse değeri yazmayacak (`[redacted]` veya alanı düşürme).
+
+### ADR-06: Teslim Paketi Boyut Sınırı ve Kapsam Daraltma
+- **Bağlam:** `scripts/teslim.ts` alıntılı boyutu (karakter + 2 × satır) 54.000 ile sınırlar; ilk uygulama 61.099'a ulaştı.
+- **Karar:** Davranışı değiştirmeyen kesintiler (test tekrarları, sadeleştirme, kısa notlar) yapıldıktan sonra T5 (arama/filtre) ve yönetici ekranındaki «CRM mutabakatı» düğmesi çıkarıldı. `POST /api/crm/reconcile` uç noktası T1 kabul ölçütü olduğu için tamamen korundu.
+- **Reddedilen Alternatif:** `teslim.ts` sınırını yükseltmek (değerlendirmenin okuma sınırını değiştirmez, ödev betiğine müdahale olur).
