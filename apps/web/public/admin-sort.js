@@ -5,6 +5,13 @@ const ISTANBUL_OFFSET_MS = 3 * HOUR_MS;
 const OPEN_MS = 9 * HOUR_MS;
 const CLOSE_MS = 18 * HOUR_MS;
 
+export function isOutOfHours(createdAt) {
+  const ist = new Date(Date.parse(createdAt) + ISTANBUL_OFFSET_MS);
+  const d = ist.getUTCDay();
+  const h = ist.getUTCHours();
+  return d === 0 || d === 6 || h < 9 || h >= 18;
+}
+
 function deadlineMs(lead) {
   let t = Date.parse(lead.created_at) + ISTANBUL_OFFSET_MS;
   let remaining = (lead.urgent ? 2 : 18) * HOUR_MS;
@@ -26,7 +33,7 @@ function deadlineMs(lead) {
 
 export function sortLeads(leads) {
   return leads
-    .map((lead) => ({ lead, due: deadlineMs(lead) }))
-    .sort((a, b) => a.due - b.due || a.lead.created_at.localeCompare(b.lead.created_at))
+    .map((lead) => ({ lead, prio: lead.urgent || isOutOfHours(lead.created_at) ? 0 : 1, due: deadlineMs(lead) }))
+    .sort((a, b) => a.prio - b.prio || a.due - b.due || a.lead.created_at.localeCompare(b.lead.created_at))
     .map((entry) => entry.lead);
 }

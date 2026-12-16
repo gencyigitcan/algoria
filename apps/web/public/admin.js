@@ -1,8 +1,7 @@
-import { sortLeads } from './admin-sort.js';
+import { isOutOfHours, sortLeads } from './admin-sort.js';
 
 const tbody = document.querySelector('#leads tbody');
 const summary = document.querySelector('#summary');
-const reconcileBtn = document.querySelector('#reconcile');
 const when = new Intl.DateTimeFormat('tr-TR', { timeZone: 'Europe/Istanbul', dateStyle: 'short', timeStyle: 'short' });
 const CRM_LABELS = { pending: 'Bekliyor', sent: 'Gönderildi', failed: 'Hata' };
 let currentLeads = [];
@@ -30,15 +29,8 @@ function crmCell(lead) {
     b.addEventListener('click', () => void retryLead(lead.id, b));
     td.append(b);
   }
-  if (lead.crm_last_error) td.append(cellText(lead.crm_last_error));
+  if (lead.crm_last_error) td.append(Object.assign(document.createElement('div'), { className: 'crm-error', textContent: lead.crm_last_error }));
   return td;
-}
-
-function cellText(t) {
-  const d = document.createElement('div');
-  d.className = 'crm-error';
-  d.textContent = t;
-  return d;
 }
 
 function render(leads) {
@@ -48,6 +40,7 @@ function render(leads) {
       const tr = document.createElement('tr');
       const flags = cell('');
       if (lead.urgent) flags.append(badge('Acil', 'urgent'));
+      if (isOutOfHours(lead.created_at)) flags.append(badge('Mesai dışı', 'offhours'));
       if (Date.parse(lead.respond_by) < nowMs) flags.append(badge('Süresi geçti', 'late'));
       tr.append(
         cell(when.format(new Date(lead.created_at))),
@@ -72,41 +65,30 @@ async function retryLead(id, btn) {
     const body = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(body.error?.message ?? `HTTP ${res.status}`);
     currentLeads = currentLeads.map((l) => (l.id === body.id ? body : l));
-    render(sortLeads(currentLeads));
-    summary.textContent = `CRM durumu: ${CRM_LABELS[body.crm_status] ?? body.crm_status}`;
+    refreshView(`CRM durumu: ${CRM_LABELS[body.crm_status] ?? body.crm_status}`);
   } catch (e) {
     summary.textContent = `Yeniden deneme başarısız (${e.message}).`;
     btn.disabled = false;
   }
 }
 
-async function reconcile() {
-  reconcileBtn.disabled = true;
-  try {
-    const res = await fetch('/api/crm/reconcile', { method: 'POST' });
-    const body = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(body.error?.message ?? `HTTP ${res.status}`);
-    await load(`Mutabakat tamam (${body.synced ?? 0} eşleşti, ${body.reset ?? 0} sıfırlandı)`);
-  } catch (e) {
-    summary.textContent = `Mutabakat başarısız (${e.message}).`;
-  } finally {
-    reconcileBtn.disabled = false;
-  }
+function refreshView(notice) {
+  render(sortLeads(currentLeads));
+  const c = `${currentLeads.length} talep`;
+  summary.textContent = notice ? `${notice} · ${c}` : c;
 }
 
-async function load(notice) {
+async function load() {
   try {
     const res = await fetch('/api/leads');
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const { leads } = await res.json();
     currentLeads = leads;
-    render(sortLeads(leads));
-    if (typeof notice === 'string' && notice) summary.textContent = `${notice} · ${leads.length} talep`;
+    refreshView('');
   } catch (e) {
     summary.textContent = `Talepler yüklenemedi (${e.message}).`;
   }
 }
 
-document.querySelector('#refresh').addEventListener('click', () => void load());
-reconcileBtn.addEventListener('click', () => void reconcile());
+document.querySelector('#refresh').addEventListener('click', load);
 void load();
