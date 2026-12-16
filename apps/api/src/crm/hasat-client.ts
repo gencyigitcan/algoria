@@ -91,9 +91,9 @@ export async function fetchHasatPage(settings: CrmSettings, cursor: string | nul
   }
   const parsed = await parseResponse(res);
   if (!parsed.ok) return parsed;
-  const raw = Array.isArray(parsed.value.data) ? parsed.value.data : [];
+  const raw = Array.isArray(parsed.value.data) ? (parsed.value.data as Record<string, unknown>[]) : [];
   const data = raw
-    .filter((x): x is Record<string, unknown> => !!x && typeof x === 'object' && typeof (x as { id?: unknown }).id === 'string')
+    .filter((x) => typeof x?.id === 'string')
     .map((x) => ({ id: String(x.id), external_ref: typeof x.external_ref === 'string' ? x.external_ref : null }));
   return ok({ data, nextCursor: typeof parsed.value.next_cursor === 'string' ? parsed.value.next_cursor : '0' });
 }

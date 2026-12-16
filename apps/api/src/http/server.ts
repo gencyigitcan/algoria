@@ -4,6 +4,8 @@ import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import { extname, join, normalize } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
+import type { CrmSettings } from '../crm/hasat-client.ts';
+import { reconcileCrm, retryLeadSync } from '../crm/sync-worker.ts';
 import { handleCrmWebhook } from '../crm/webhook.ts';
 import { submitLead } from '../leads/intake.ts';
 import { listLeads } from '../leads/repository.ts';
@@ -11,7 +13,7 @@ import { log } from '../shared/log.ts';
 import { appError, err, ok } from '../shared/result.ts';
 import type { AppError, Result } from '../shared/result.ts';
 
-export type AppDeps = { db: DatabaseSync };
+export type AppDeps = { db: DatabaseSync; crm?: CrmSettings; onLeadQueued?: () => void };
 
 const PUBLIC_DIR = fileURLToPath(new URL('../../../web/public/', import.meta.url));
 const MAX_BODY_BYTES = 64 * 1024;
@@ -24,9 +26,18 @@ const CONTENT_TYPES: Record<string, string> = {
 const STATUS_BY_CODE: Record<string, number> = {
   validation: 400,
   invalid_json: 400,
+  consent_required: 400,
   not_found: 404,
   payload_too_large: 413,
+  crm_rejected: 422,
+  rate_limited: 429,
+  crm_rate_limited: 429,
+  crm_unreachable: 502,
+  crm_unavailable: 502,
 };
+const resolveCrm = (d: AppDeps): CrmSettings =>
+  d.crm ?? { crmUrl: (process.env.CRM_URL || 'http://localhost:4010').replace(/\/+$/, ''), crmApiKey: process.env.CRM_API_KEY || 'hasat-dev-key' };
+const safeDecode = (s: string) => { try { return decodeURIComponent(s); } catch { return null; } };
 
 function sendJson(res: ServerResponse, status: number, body: unknown): void {
   res.writeHead(status, { 'content-type': 'application/json; charset=utf-8' });
@@ -77,13 +88,28 @@ async function route(deps: AppDeps, req: IncomingMessage, res: ServerResponse): 
     if (!body.ok) return sendError(res, body.error);
     const result = submitLead(deps.db, body.value);
     if (!result.ok) return sendError(res, result.error);
-    return sendJson(res, result.value.created ? 201 : 200, result.value.lead);
+    sendJson(res, result.value.created ? 201 : 200, result.value.lead);
+    if (result.value.created && result.value.lead.consent) deps.onLeadQueued?.();
+    return;
   }
 
   if (method === 'GET' && pathname === '/api/leads') {
     const leads = listLeads(deps.db);
     if (!leads.ok) return sendError(res, leads.error);
     return sendJson(res, 200, { leads: leads.value });
+  }
+
+  const retry = /^\/api\/leads\/([^/]+)\/retry$/.exec(pathname);
+  if (method === 'POST' && retry) {
+    const id = safeDecode(retry[1]);
+    if (!id) return sendError(res, appError('not_found', 'Talep bulunamadı'));
+    const r = await retryLeadSync(deps.db, resolveCrm(deps), id);
+    return r.ok ? sendJson(res, 200, r.value) : sendError(res, r.error);
+  }
+
+  if (method === 'POST' && pathname === '/api/crm/reconcile') {
+    const r = await reconcileCrm(deps.db, resolveCrm(deps));
+    return r.ok ? sendJson(res, 200, r.value) : sendError(res, r.error);
   }
 
   if (method === 'POST' && pathname === '/api/crm/webhook') {
@@ -95,7 +121,10 @@ async function route(deps: AppDeps, req: IncomingMessage, res: ServerResponse): 
   }
 
   if (pathname.startsWith('/api/')) return sendError(res, appError('not_found', 'Uç nokta bulunamadı'));
-  if (method === 'GET' || method === 'HEAD') return serveStatic(res, decodeURIComponent(pathname));
+  if (method === 'GET' || method === 'HEAD') {
+    const p = safeDecode(pathname);
+    return p ? serveStatic(res, p) : sendError(res, appError('not_found', 'Dosya bulunamadı'));
+  }
   return sendError(res, appError('method_not_allowed', 'Yöntem desteklenmiyor'), 405);
 }
 

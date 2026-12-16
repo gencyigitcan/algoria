@@ -18,8 +18,8 @@ if (!opened.ok) {
 }
 const db = opened.value;
 
-const server = createApp({ db });
 const worker = startSyncWorker(db, config.value, syncIntervalMs);
+const server = createApp({ db, crm: config.value, onLeadQueued: () => worker.trigger() });
 
 server.listen(port, () => {
   log.info('api.started', { port, crm: crmUrl, db: dbPath, sync_ms: syncIntervalMs });

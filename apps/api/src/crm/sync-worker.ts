@@ -1,17 +1,19 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { findById, listDueForSync, markFailed, markSent, recordRateLimit, recordSyncFailure } from '../leads/repository.ts';
+import { findById, listDueForSync, listLeads, markFailed, markSent, recordRateLimit, recordSyncFailure, requeueLead } from '../leads/repository.ts';
+import type { Lead } from '../leads/repository.ts';
 import { now } from '../shared/clock.ts';
 import { log } from '../shared/log.ts';
-import { ok } from '../shared/result.ts';
-import type { Result } from '../shared/result.ts';
-import { pushLead } from './hasat-client.ts';
+import { appError, err, ok } from '../shared/result.ts';
+import type { AppError, Result } from '../shared/result.ts';
+import { fetchHasatPage, pushLead } from './hasat-client.ts';
 import type { CrmError, CrmSettings } from './hasat-client.ts';
 
 const BATCH_SIZE = 20;
 export const MAX_ATTEMPTS = 5;
 export type SyncWorker = { stop: () => void; trigger: () => void };
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
-type State = { until: number; timer?: NodeJS.Timeout; inflight: Map<string, Promise<Result<boolean, CrmError>>> };
+type State = { until: number; inflight: Map<string, Promise<Result<boolean, CrmError>>> };
 const states = new WeakMap<DatabaseSync, State>();
 
 function stateOf(db: DatabaseSync): State {
@@ -20,29 +22,11 @@ function stateOf(db: DatabaseSync): State {
   return s;
 }
 
-function clearWait(s: State): void {
-  s.until = 0;
-  if (s.timer) clearTimeout(s.timer);
-  s.timer = undefined;
-}
-
-function waitLeft(db: DatabaseSync): number {
-  const s = stateOf(db);
-  if (s.until <= 0) return 0;
-  const rem = s.until - now().getTime();
-  return rem > 0 ? rem : (clearWait(s), 0);
-}
+const waitLeft = (db: DatabaseSync) => Math.max(0, stateOf(db).until - now().getTime());
 
 function setWait(db: DatabaseSync, sec: number): void {
   const s = stateOf(db);
-  const ms = Math.max(1, sec) * 1000;
-  const until = now().getTime() + ms;
-  if (until >= s.until) {
-    clearWait(s);
-    s.until = until;
-    s.timer = setTimeout(() => clearWait(s), ms);
-    s.timer.unref();
-  }
+  s.until = Math.max(s.until, now().getTime() + Math.max(1, sec) * 1000);
 }
 
 export async function syncOneLead(db: DatabaseSync, settings: CrmSettings, leadId: string): Promise<Result<boolean, CrmError>> {
@@ -104,4 +88,80 @@ export function startSyncWorker(db: DatabaseSync, settings: CrmSettings, interva
   };
   const timer = setInterval(() => void run(), intervalMs);
   return { stop: () => clearInterval(timer), trigger: () => void run() };
+}
+
+async function waitBudget(db: DatabaseSync, maxMs: number): Promise<boolean> {
+  const ms = waitLeft(db);
+  if (ms > maxMs) return false;
+  if (ms > 0) { await sleep(ms); stateOf(db).until = 0; }
+  return true;
+}
+
+export async function retryLeadSync(db: DatabaseSync, settings: CrmSettings, leadId: string): Promise<Result<Lead, AppError>> {
+  const found = findById(db, leadId);
+  if (!found.ok) return found;
+  if (!found.value) return err(appError('not_found', 'Talep bulunamadı'));
+  const lead = found.value;
+  if (!lead.consent) return err(appError('consent_required', 'Açık rıza yok'));
+  if (lead.crm_status === 'sent' && lead.crm_id) return ok(lead);
+
+  if (!stateOf(db).inflight.has(leadId) && lead.crm_status === 'failed') {
+    const r = requeueLead(db, leadId, lead.crm_last_error, now());
+    if (!r.ok) return r;
+  }
+  for (let i = 0; i < 2 && (await waitBudget(db, 2000)); i++) {
+    const res = await syncOneLead(db, settings, leadId);
+    if (res.ok || res.error.code !== 'crm_rate_limited') break;
+  }
+  const updated = findById(db, leadId);
+  return !updated.ok ? updated : updated.value ? ok(updated.value) : err(appError('not_found', 'Talep bulunamadı'));
+}
+
+export async function reconcileCrm(db: DatabaseSync, settings: CrmSettings): Promise<Result<{ ok: true; scanned: number; synced: number; reset: number }, AppError>> {
+  const refs = new Map<string, string>();
+  const seen = new Set<string>();
+  let cursor: string | null = null;
+  let scanned = 0;
+
+  for (let tries = 0; ; ) {
+    if (!(await waitBudget(db, 10_000))) return err(appError('rate_limited', 'Hasat hız sınırı aktif'));
+    const page = await fetchHasatPage(settings, cursor);
+    if (!page.ok) {
+      const limited = page.error.code === 'crm_rate_limited';
+      if (limited) setWait(db, page.error.retryAfterSec ?? 1);
+      if (limited && ++tries <= 5) continue;
+      return err(appError(limited ? 'rate_limited' : page.error.code, page.error.message));
+    }
+    tries = 0;
+    for (const x of page.value.data) {
+      scanned += 1;
+      if (x.external_ref && !refs.has(x.external_ref)) refs.set(x.external_ref, x.id);
+    }
+    const next = page.value.nextCursor;
+    if (!next || next === '0' || seen.has(next)) break;
+    seen.add(next);
+    cursor = next;
+  }
+
+  const local = listLeads(db);
+  if (!local.ok) return local;
+  const at = now();
+  let synced = 0;
+  let reset = 0;
+  for (const l of local.value) {
+    const rid = l.consent ? refs.get(l.id) : undefined;
+    if (rid) {
+      if (l.crm_status === 'sent' && l.crm_id === rid && !l.crm_last_error) continue;
+      const s = markSent(db, l.id, rid, at);
+      if (!s.ok) return s;
+      synced += 1;
+    } else if (l.crm_status === 'sent') {
+      const msg = l.consent ? 'Hasat mutabakatında kayıt bulunamadı' : 'Açık rıza yok';
+      const u = l.consent ? requeueLead(db, l.id, msg, at) : markFailed(db, l.id, msg, at);
+      if (!u.ok) return u;
+      reset += 1;
+    }
+  }
+  log.info('crm.reconciled', { scanned, synced, reset });
+  return ok({ ok: true, scanned, synced, reset });
 }
