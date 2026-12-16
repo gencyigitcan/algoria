@@ -51,9 +51,9 @@ test('closingMessage İstanbul mesaisini kullanır', () => {
 
 test('T2: acil ve mesai dışı üstte', () => {
   const list = [
-    { id: 'ici', email: 'elif@akdeniz.example', company: 'Akdeniz Kimya', urgent: false, created_at: '2026-10-26T07:00:00.000Z' },
-    { id: 'disi', email: 'onur@delta.example', company: 'Delta Plastik', urgent: false, created_at: '2026-10-26T17:00:00.000Z' },
-    { id: 'acil', email: 'hakan@marmara.example', company: 'Marmara Boya', urgent: true, created_at: '2026-10-26T22:30:00.000Z' },
+    { id: 'ici', urgent: false, created_at: '2026-10-26T07:00:00.000Z' },
+    { id: 'disi', urgent: false, created_at: '2026-10-26T17:00:00.000Z' },
+    { id: 'acil', urgent: true, created_at: '2026-10-26T22:30:00.000Z' },
   ];
   assert.deepEqual(sortLeads(list).map((l: { id: string }) => l.id), ['acil', 'disi', 'ici']);
 });

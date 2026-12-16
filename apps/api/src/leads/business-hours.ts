@@ -28,13 +28,13 @@ function moveIntoBusinessHours(date: Date): Date {
 
 export function addBusinessMinutes(start: Date, minutes: number): Date {
   let cursor = new Date(start.getTime() + ISTANBUL_OFFSET_MS);
-  let remaining = Math.max(0, minutes) * MINUTE_MS;
+  let remaining = minutes;
   while (remaining > 0) {
     cursor = moveIntoBusinessHours(cursor);
     const close = new Date(cursor);
     close.setUTCHours(CLOSE_HOUR, 0, 0, 0);
-    const used = Math.min(remaining, close.getTime() - cursor.getTime());
-    cursor = new Date(cursor.getTime() + used);
+    const used = Math.min(remaining, (close.getTime() - cursor.getTime()) / MINUTE_MS);
+    cursor = new Date(cursor.getTime() + used * MINUTE_MS);
     remaining -= used;
   }
   return new Date(cursor.getTime() - ISTANBUL_OFFSET_MS);
