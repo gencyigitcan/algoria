@@ -1,6 +1,6 @@
 # 04 — Uygulama Planı ve Gereksinim İzlenebilirliği (Execution & Traceability)
 
-**Durum:** Tamamlandı — 6 commit, 20 test geçiyor  
+**Durum:** Tamamlandı — 7 commit, 20 test geçiyor  
 **Sorumlu Roller:** `Orchestrator`, `software-architect`
 
 ---
@@ -17,17 +17,9 @@
 | **4** | `fix(crm): sabit idempotency-key, 429/4xx hata yönetimi ve idempotent webhook` | `backend-engineer` | `hasat-client.ts`, `sync-worker.ts`, `webhook.ts`, `repository.ts`, `tests/crm-sync.test.ts` |
 | **5** | `feat(crm): T1 CRM durumu, yeniden deneme, mutabakat ve T3 anlık aktarım` | `backend-engineer`, `frontend-engineer` | `crm/*`, `server.ts`, `main.ts`, `admin.html`, `admin.js`, `styles.css`, `tests/crm-sync.test.ts` |
 | **6** | `feat(admin): T2 acil ve mesai dışı taleplerin öne çıkarılması` | `frontend-engineer`, `qa-verification-engineer` | `admin-sort.js`, `admin.html`, `admin.js`, `styles.css`, `tests/web.test.ts` |
+| **7** | `fix(crm): sabit saatte hız sınırı beklemesi kuyruğu kilitlemesin; son gözden geçirme` | `root-cause-investigator`, `backend-engineer`, `qa-verification-engineer` | `sync-worker.ts`, `hasat-client.ts`, `tests/crm-sync.test.ts`, `TESLIM.md`; boyut bütçesi için davranışı değiştirmeyen kırpmalar: `business-hours.ts` (asgari fark), `server.ts` (kapsam dışı statik yol değişikliği geri alındı, ölü `crm_rate_limited` eşlemesi silindi), `tests/web.test.ts` (kullanılmayan alanlar) |
 
-Not: `TESLIM.md` bölüm 2–7 ayrı commit değil, ilk commit'e işlendi (geçmiş `fixup` ile temizlendi). Gerçek geçmiş: `nextreach-iletisim-gecmis` dalı.
-
---- | :--- | :--- | :--- |
-| **Commit 1** | `docs: öncelik planını belirle (Bölüm 0)` | `product-case-analyst` | `TESLIM.md` (Yalnızca «1. Öncelik» bölümü) |
-| **Commit 2** | `fix(leads): e-posta normalleştirmesi, KVKK log koruması ve SQLite kilit dayanıklılığı` | `backend-engineer`, `data-database-architect` | `apps/api/src/leads/intake.ts`, `apps/api/src/leads/repository.ts`, `apps/api/src/shared/log.ts`, `apps/api/src/db.ts`, `tests/leads.test.ts` |
-| **Commit 3** | `fix(hours): yanıt süresi ve bot kapanış mesajını İstanbul mesaisine sabitle` | `backend-engineer`, `frontend-engineer` | `apps/api/src/leads/business-hours.ts`, `apps/web/public/chatbot.js`, `tests/business-hours.test.ts`, `tests/web.test.ts` |
-| **Commit 4** | `fix(crm): deterministik idempotency-key, 429/4xx hata yönetimi ve idempotent webhook` | `backend-engineer` | `apps/api/src/crm/hasat-client.ts`, `apps/api/src/crm/sync-worker.ts`, `apps/api/src/crm/webhook.ts`, `tests/crm-sync.test.ts` |
-| **Commit 5** | `feat(crm): T1 CRM durumu, tekil yeniden deneme, mutabakat ve T3 anlık tetikleme` | `backend-engineer`, `frontend-engineer` | `apps/api/src/crm/*`, `apps/api/src/http/server.ts`, `apps/api/src/main.ts`, `apps/web/public/admin.html`, `apps/web/public/admin.js`, `apps/web/public/styles.css`, `tests/crm-sync.test.ts` |
-| **Commit 6** | `feat(admin): T2 acil/mesai dışı öne çıkarma ve T5 arama/filtre` | `frontend-engineer`, `qa-verification-engineer` | `apps/web/public/admin-sort.js`, `apps/web/public/admin.html`, `apps/web/public/admin.js`, `apps/web/public/styles.css`, `tests/web.test.ts` |
-| **Commit 7** | `docs: teslim notlarını tamamla (Bölüm C)` | `security-reliability-reviewer`, `Orchestrator` | `TESLIM.md` (Tüm bölümler + sözcük ve diff sınırı doğrulaması + `npm run teslim`) |
+Not: `TESLIM.md` bölüm 2–7 ayrı commit değil, ilk commit'e işlendi (geçmiş `fixup` ile temizlendi). Gerçek geçmiş: `case/nextreach-iletisim` içindeki depo (7. commit henüz `nextreach-iletisim-gecmis` dalına itilmedi).
 
 ---
 
@@ -43,6 +35,7 @@ Not: `TESLIM.md` bölüm 2–7 ayrı commit değil, ilk commit'e işlendi (geçm
 | Yurt dışı (Almanya) ziyaretçide yanlış kapanış mesajı | `RCA-6` | `chatbot.js` | Pazartesi 17:00 CET (`16:00Z`) mesai dışı mesajı (`Salı`), hafta içi mesai içi ve hafta sonu (`Pazartesi`) testleri | Tamamlandı |
 | Log'da telefon numarası sızıntısı (KVKK) | `RCA-7` | `intake.ts`, `log.ts` | Talep alındığında stdout/stderr log çıktısında telefon numarasının hiç geçmediği testi | Tamamlandı |
 | Yedekleme anında `SQLITE_BUSY` | `RCA-8` | `db.ts` | `PRAGMA busy_timeout` ve dosya DB'de `WAL` modu doğrulaması | Tamamlandı |
+| Sabit saatte `429` sonrası kuyruğun kilitlenmesi | `RCA-9` | `sync-worker.ts`, `hasat-client.ts` | Sabit saatte `429 Retry-After: 1` sonrası ikinci `syncPendingLeads` kaydı gönderir (`crm-sync.test.ts`) | Tamamlandı |
 | CRM durumu, Retry ve Reconcile | `T1` | `server.ts`, `crm/*`, `admin.*` | `404`, rızasız `4xx`, eşzamanlı çift `retry` tek kayıt, çok sayfalı + hız sınırlı `reconcile` (sahte `sent` kaydı düzeltme dahil) | Tamamlandı |
 | Acil ve mesai dışı talepler üstte | `T2` | `admin-sort.js`, `admin.js` | Mesai dışı gelen normal talebin mesai içi normal talepten üstte olduğu ve grup içi `respond_by` sırasının korunduğu test | Tamamlandı |
 | Anlık aktarım | `T3` | `server.ts`, `main.ts`, `sync-worker.ts` | `POST /api/leads` sonrası zamanlayıcı beklemeden arka plan aktarım (`crm-sync.test.ts`) | Tamamlandı |

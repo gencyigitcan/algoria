@@ -40,8 +40,8 @@ async function readJson(res: Response): Promise<Record<string, unknown>> {
 
 async function parseResponse(res: Response): Promise<Result<Record<string, unknown>, CrmError>> {
   if (res.status === 429) {
-    const raw = Number(res.headers.get('retry-after'));
-    const retryAfterSec = Number.isFinite(raw) && raw > 0 ? Math.ceil(raw) : 5;
+    const raw = Number(res.headers.get('retry-after') ?? NaN);
+    const retryAfterSec = Number.isFinite(raw) && raw >= 0 ? Math.ceil(raw) : 5;
     return err({ ...appError('crm_rate_limited', `Hasat hız sınırı (${retryAfterSec} sn)`), retryAfterSec });
   }
   if (res.status >= 500) return err(appError('crm_unavailable', `Hasat CRM ${res.status}`));

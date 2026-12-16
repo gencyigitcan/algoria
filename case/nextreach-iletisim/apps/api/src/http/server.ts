@@ -31,7 +31,6 @@ const STATUS_BY_CODE: Record<string, number> = {
   payload_too_large: 413,
   crm_rejected: 422,
   rate_limited: 429,
-  crm_rate_limited: 429,
   crm_unreachable: 502,
   crm_unavailable: 502,
 };
@@ -121,10 +120,7 @@ async function route(deps: AppDeps, req: IncomingMessage, res: ServerResponse): 
   }
 
   if (pathname.startsWith('/api/')) return sendError(res, appError('not_found', 'Uç nokta bulunamadı'));
-  if (method === 'GET' || method === 'HEAD') {
-    const p = safeDecode(pathname);
-    return p ? serveStatic(res, p) : sendError(res, appError('not_found', 'Dosya bulunamadı'));
-  }
+  if (method === 'GET' || method === 'HEAD') return serveStatic(res, decodeURIComponent(pathname));
   return sendError(res, appError('method_not_allowed', 'Yöntem desteklenmiyor'), 405);
 }
 

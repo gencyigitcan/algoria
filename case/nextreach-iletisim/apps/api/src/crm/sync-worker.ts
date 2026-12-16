@@ -24,9 +24,13 @@ function stateOf(db: DatabaseSync): State {
 
 const waitLeft = (db: DatabaseSync) => Math.max(0, stateOf(db).until - now().getTime());
 
+// Saat NEXTREACH_NOW ile sabitlenmiş olabilir; bekleme gerçek süre dolunca da biter.
 function setWait(db: DatabaseSync, sec: number): void {
   const s = stateOf(db);
-  s.until = Math.max(s.until, now().getTime() + Math.max(1, sec) * 1000);
+  const until = now().getTime() + sec * 1000;
+  if (until <= s.until) return;
+  s.until = until;
+  setTimeout(() => { if (s.until === until) s.until = 0; }, sec * 1000).unref();
 }
 
 export async function syncOneLead(db: DatabaseSync, settings: CrmSettings, leadId: string): Promise<Result<boolean, CrmError>> {
@@ -63,7 +67,7 @@ export async function syncOneLead(db: DatabaseSync, settings: CrmSettings, leadI
 }
 
 export async function syncPendingLeads(db: DatabaseSync, settings: CrmSettings): Promise<Result<number>> {
-  if (waitLeft(db) > 0) return ok(0);
+  if (!(await waitBudget(db, 2000))) return ok(0);
   const due = listDueForSync(db, BATCH_SIZE);
   if (!due.ok) return (log.warn('sync.tick_skipped', { code: due.error.code, reason: due.error.message }), due);
   let sent = 0;

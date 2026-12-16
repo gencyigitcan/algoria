@@ -28,7 +28,7 @@
 ### ADR-02: Hasat Hız Sınırı (`429 Retry-After`) ve Hata Sınıflandırması
 - **Karar:**
   - `200`/`201` (geçerli `id` ile): `markSent`.
-  - `429 Too Many Requests`: `Retry-After` saniyesi okunur; `crm_attempts` yakılarak kalıcı `failed` yapılmaz (`pending` kalır, `crm_last_error` güncellenir). Aktif soğuma penceresi (`Retry-After`) bitmeden yeni toplu senkron isteği atılmaz. `reconcile` sayfalama sırasında kısa süreli `429` alırsa `Retry-After` kadar bekleyip kaldığı sayfadan devam eder.
+  - `429 Too Many Requests`: `Retry-After` saniyesi okunur; `crm_attempts` yakılarak kalıcı `failed` yapılmaz (`pending` kalır, `crm_last_error` güncellenir). Aktif soğuma penceresi (`Retry-After`) bitmeden yeni toplu senkron isteği atılmaz. `reconcile` sayfalama sırasında kısa süreli `429` alırsa `Retry-After` kadar bekleyip kaldığı sayfadan devam eder. Soğuma penceresi hem uygulama saatiyle (`now()`) hem de `unref`'li bir zamanlayıcıyla (gerçek süre) kapanır; böylece saat `NEXTREACH_NOW` ile sabitken kuyruk kilitlenmez ve ev kuralı #2 (saat yalnız `clock.ts`) korunur. `syncPendingLeads` 2 sn'ye kadar olan kalan beklemeyi içeride bekler, daha uzunsa `ok(0)` döner (RCA-9).
   - `400`/`401`/`422`: Kalıcı doğrulama/yetki hatası olarak `markFailed` ile anında görünür kılınır.
   - `5xx` ve ağ/timeout hataları: Geçici hata (`recordSyncFailure`) olarak `MAX_ATTEMPTS` (5) denemeye kadar `pending`, sonrasında `failed` olur. `REQUEST_TIMEOUT_MS` Hasat'ın 3 sn'lik yavaş yanıtlarını gereksiz kesmemek için `5000` ms yapılır.
 

@@ -93,6 +93,13 @@ test('Idempotency-Key, 429 Retry-After, 422 ve çift webhook', async () => {
   await syncPendingLeads(db, s);
   assert.equal((await crmRecords()).length, 3);
 
+  // Saat sabitken de Retry-After gerçek zamanda dolar; kuyruk kilitlenmez.
+  submitLead(db, { ...sampleLead, email: 'b3@pelikan.example' });
+  await crmConfig({ force429: { count: 1, retryAfter: 1 } });
+  await syncPendingLeads(db, s);
+  await syncPendingLeads(db, s);
+  assert.equal((await crmRecords()).length, 4);
+
   const bad = submitLead(db, { ...sampleLead, email: 'bad@pelikan.example' });
   assert.ok(bad.ok);
   await crmConfig({ failCreates: { status: 422, message: 'Geçersiz', count: 1 } });
