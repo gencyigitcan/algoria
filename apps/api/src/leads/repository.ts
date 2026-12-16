@@ -137,3 +137,25 @@ export function insertCrmEvent(db: DatabaseSync, eventId: string, leadId: string
       .run(eventId, leadId, type, at.toISOString());
   });
 }
+
+export function recordRateLimit(db: DatabaseSync, id: string, message: string, at: Date): Result<void> {
+  return attempt(() => {
+    db.prepare(`UPDATE leads SET crm_last_error = ?, updated_at = ? WHERE id = ? AND crm_status != 'sent'`)
+      .run(message, at.toISOString(), id);
+  });
+}
+
+export function requeueLead(db: DatabaseSync, id: string, message: string | null, at: Date): Result<void> {
+  return attempt(() => {
+    db.prepare(`UPDATE leads SET crm_status = 'pending', crm_id = NULL, crm_last_error = ?, crm_attempts = 0, updated_at = ? WHERE id = ?`)
+      .run(message, at.toISOString(), id);
+  });
+}
+
+export function insertCrmEventIfNew(db: DatabaseSync, eventId: string, leadId: string, type: string, at: Date): Result<boolean> {
+  return attempt(() => {
+    const r = db.prepare('INSERT OR IGNORE INTO crm_events (event_id, lead_id, type, received_at) VALUES (?, ?, ?, ?)')
+      .run(eventId, leadId, type, at.toISOString());
+    return Number(r.changes) > 0;
+  });
+}

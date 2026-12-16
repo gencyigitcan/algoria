@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { findById, insertCrmEvent, markFailed, markSent } from '../leads/repository.ts';
+import { findById, insertCrmEventIfNew, markSent } from '../leads/repository.ts';
 import { now } from '../shared/clock.ts';
 import { log } from '../shared/log.ts';
 import { appError, err, ok } from '../shared/result.ts';
@@ -33,12 +33,12 @@ export function handleCrmWebhook(db: DatabaseSync, body: unknown): Result<{ lead
   const lead = found.value;
 
   const at = now();
-  const recorded = insertCrmEvent(db, event.id, lead.id, event.type, at);
+  const recorded = insertCrmEventIfNew(db, event.id, lead.id, event.type, at);
   if (!recorded.ok) {
-    markFailed(db, lead.id, `webhook ${event.id}: ${recorded.error.message}`, at);
     log.warn('crm.webhook_failed', { event: event.id, lead: lead.id, code: recorded.error.code });
     return recorded;
   }
+  if (!recorded.value || !lead.consent) return ok({ leadId: lead.id });
   const saved = markSent(db, lead.id, event.data.id, at);
   if (!saved.ok) return saved;
   log.info('crm.webhook', { event: event.id, lead: lead.id, crm_id: event.data.id });
