@@ -78,8 +78,8 @@ export function findById(db: DatabaseSync, id: string): Result<Lead | null> {
 export function findRecentByEmail(db: DatabaseSync, email: string, since: Date): Result<Lead | null> {
   return attempt(() => {
     const row = db
-      .prepare('SELECT * FROM leads WHERE email = ? AND created_at >= ? ORDER BY created_at DESC LIMIT 1')
-      .get(email, since.toISOString()) as Row | undefined;
+      .prepare('SELECT * FROM leads WHERE LOWER(TRIM(email)) = ? AND created_at >= ? ORDER BY created_at DESC LIMIT 1')
+      .get(email.trim().toLowerCase(), since.toISOString()) as Row | undefined;
     return row ? toLead(row) : null;
   });
 }

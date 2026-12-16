@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
+import { openDatabase } from '../apps/api/src/db.ts';
 import { submitLead } from '../apps/api/src/leads/intake.ts';
 import { listDueForSync, listLeads } from '../apps/api/src/leads/repository.ts';
+import { log } from '../apps/api/src/shared/log.ts';
 import { freshDb, sampleLead, setNow } from './helpers.ts';
 
 test('yeni talep kaydedilir ve CRM kuyruğuna girer', () => {
@@ -69,4 +74,33 @@ test('geçersiz e-posta ve eksik mesaj reddedilir', () => {
   assert.equal(badEmail.ok, false);
   const noMessage = submitLead(db, { ...sampleLead, message: '   ' });
   assert.equal(noMessage.ok, false);
+});
+
+test('e-posta küçük harfli, telefon loglanmaz, DB WAL/busy_timeout', () => {
+  setNow('2026-10-27T10:00:00.000Z');
+  const db = freshDb();
+  const out: string[] = [];
+  const [o, e] = [process.stdout.write, process.stderr.write];
+  process.env.LOG_LEVEL = 'info';
+  process.stdout.write = process.stderr.write = ((c: unknown) => (out.push(String(c)), true)) as typeof o;
+  try {
+    const res = submitLead(db, { ...sampleLead, email: '  Hakan.Ozturk@Marmara.example ' });
+    assert.ok(res.ok && res.value.lead.email === 'hakan.ozturk@marmara.example');
+    log.warn('check', { phone: sampleLead.phone, id: res.value.lead.id });
+  } finally {
+    [process.stdout.write, process.stderr.write] = [o, e];
+    process.env.LOG_LEVEL = 'silent';
+  }
+  assert.equal(out.join('').includes('555'), false);
+
+  const dir = mkdtempSync(join(tmpdir(), 'nr-'));
+  try {
+    const fileDb = openDatabase(join(dir, 't.db'));
+    assert.ok(fileDb.ok);
+    assert.equal((fileDb.value.prepare('PRAGMA busy_timeout').get() as { timeout: number }).timeout, 5000);
+    assert.equal((fileDb.value.prepare('PRAGMA journal_mode').get() as { journal_mode: string }).journal_mode, 'wal');
+    fileDb.value.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
